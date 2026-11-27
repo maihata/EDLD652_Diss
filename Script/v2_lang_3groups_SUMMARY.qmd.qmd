@@ -13,29 +13,31 @@ engine: knitr
 ---
 
 ```{r}
-library(readr)
-library(dplyr)
-
-path <- "/Users/maiko/Desktop/EDLD652_Diss/Data"
-
-dismissed_l <- read_csv(file.path(path,"summary_dismissed_by_language.csv"),    show_col_types = FALSE) %>% mutate(Category="Dismissed")
-movedout_l  <- read_csv(file.path(path,"summary_movedout_by_language.csv"),     show_col_types = FALSE) %>% mutate(Category="Moved Out")
-notelig_l   <- read_csv(file.path(path,"summary_noteligible_by_language.csv"),  show_col_types = FALSE) %>% mutate(Category="Not Eligible")
-partb_l     <- read_csv(file.path(path,"summary_partb_eligible_by_language.csv"), show_col_types = FALSE) %>% mutate(Category="Part B Eligible")
-withd_l     <- read_csv(file.path(path,"summary_withdrawn_by_language.csv"),    show_col_types = FALSE) %>% mutate(Category="Withdrawn")
-
-all_lang <- bind_rows(dismissed_l, movedout_l, notelig_l, partb_l, withd_l) %>%
-  mutate(
-    Primary.Language = factor(Primary.Language, levels = c("English","Spanish","Other Languages")),
-    Category         = factor(Category, levels = c("Dismissed","Moved Out","Not Eligible","Part B Eligible","Withdrawn")),
-    P_Value          = suppressWarnings(as.numeric(P_Value)),
-    ns               = is.na(P_Value) | P_Value >= 0.05,  # TRUE = non-significant
-    label            = sprintf("%.2f", Odds_Ratio)
-  )
-
-# sanity check
-names(all_lang)
-table("ns" = "ns" %in% names(all_lang))
+  library(readr)
+  library(dplyr)
+  
+  path <- "/Users/maiko/Desktop/EDLD652_Diss/Data"
+  
+  dismissed_l <- read_csv(file.path(path,"summary_dismissed_by_language.csv"),    show_col_types = FALSE) %>% mutate(Category="Dismissed")
+  movedout_l  <- read_csv(file.path(path,"summary_movedout_by_language.csv"),     show_col_types = FALSE) %>% mutate(Category="Moved Out")
+  notelig_l   <- read_csv(file.path(path,"summary_noteligible_by_language.csv"),  show_col_types = FALSE) %>% mutate(Category="Not Eligible")
+  partb_l     <- read_csv(file.path(path,"summary_partb_eligible_by_language.csv"), show_col_types = FALSE) %>% mutate(Category="Part B Eligible")
+  withd_l     <- read_csv(file.path(path,"summary_withdrawn_by_language.csv"),    show_col_types = FALSE) %>% mutate(Category="Withdrawn")
+  notdet_l    <- read_csv(file.path(path,"summary_notdetermined_by_language.csv"), show_col_types = FALSE) %>% mutate(Category="Not Determined")   # <- added (1)
+  
+  all_lang <- bind_rows(dismissed_l, movedout_l, notelig_l, partb_l, withd_l, notdet_l) %>%   # <- added notdet_l (2)
+    mutate(
+      Primary.Language = factor(Primary.Language, levels = c("English","Spanish","Other Languages")),
+      Category         = factor(Category, levels = c("Dismissed","Moved Out","Not Eligible","Part B Eligible","Withdrawn","Not Determined")),   # <- added "Not Determined" (3)
+      P_Value          = suppressWarnings(as.numeric(P_Value)),
+      ns               = is.na(P_Value) | P_Value >= 0.05,  # TRUE = non-significant
+      label            = sprintf("%.2f", Odds_Ratio)
+    )
+  
+  # sanity check
+  names(all_lang)
+  table("ns" = "ns" %in% names(all_lang))
+  unique(all_lang$Category)
 
 ```
 
@@ -242,6 +244,72 @@ forest
 
 ```{r}
 unique(all_lang$Category)
+```
+
+```{r}
+forest_df <- all_lang %>%
+  dplyr::mutate(
+    lo = Lower_CI,
+    hi = Upper_CI,
+    Primary.Language = factor(Primary.Language,
+                              levels = c("English", "Spanish", "Other Languages")),
+    Category = forcats::fct_recode(Category,
+                                   "Dismissed for Lost Contact" = "Dismissed"),
+    Category = factor(Category, levels = rev(c("Not Eligible",
+                                               "Part B Eligible",
+                                               "Dismissed for Lost Contact",
+                                               "Moved Out",
+                                               "Withdrawn",
+                                               "Not Determined"))),   # <- added
+    fill_col = ifelse(ns, "ns", as.character(Primary.Language)),
+    lang     = as.character(Primary.Language),
+    xpos     = as.numeric(Category) +
+      c("English" = 0.22, "Spanish" = 0, "Other Languages" = -0.22)[lang],
+    letter   = c("English" = "E", "Spanish" = "S", "Other Languages" = "O")[lang]
+  )
+
+group_cols <- c("English"         = "#0072B2",   # blue
+                "Spanish"         = "#D55E00",   # vermillion
+                "Other Languages" = "#009E73")   # bluish green
+group_labels <- c("English" = "E = English-only",
+                  "Spanish" = "S = Spanish-only",
+                  "Other Languages" = "O = Other Single and Multiple Languages")
+
+forest <- ggplot(forest_df, aes(x = xpos, y = Odds_Ratio, color = Primary.Language)) +
+  geom_hline(yintercept = 1, linetype = "dashed", color = "gray50") +
+  geom_linerange(aes(ymin = lo, ymax = hi), linewidth = 0.8) +
+  geom_point(aes(fill = fill_col), shape = 21, size = 5, stroke = 1) +
+  # white letters on filled (significant) circles
+  geom_text(data = dplyr::filter(forest_df, !ns), aes(label = letter),
+            color = "white", size = 2.8, fontface = "bold",
+            family = "Times New Roman", show.legend = FALSE) +
+  # colored letters on hollow (not significant) circles
+  geom_text(data = dplyr::filter(forest_df, ns), aes(label = letter),
+            size = 2.8, fontface = "bold",
+            family = "Times New Roman", show.legend = FALSE) +
+  scale_x_continuous(breaks = seq_along(levels(forest_df$Category)),
+                     labels = levels(forest_df$Category)) +
+  scale_y_log10(breaks = c(0.4, 0.5, 0.6, 0.8, 1, 1.25, 1.5, 2),
+                limits = c(0.38, 2)) +
+  scale_color_manual(values = group_cols, labels = group_labels) +
+  scale_fill_manual(values = c(group_cols, ns = "white"), guide = "none") +
+  coord_flip() +
+  labs(x = NULL, y = "Odds ratio (95% CI, log scale)", color = NULL) +
+  guides(color = guide_legend(nrow = 2,
+                              override.aes = list(fill = unname(group_cols),
+                                                  shape = 21, size = 4))) +
+  theme_light(base_size = 10, base_family = "Times New Roman") +
+  theme(legend.position    = "bottom",
+        panel.grid.minor   = element_blank(),
+        panel.grid.major.y = element_blank(),
+        axis.text          = element_text(color = "black"),
+        axis.title         = element_text(color = "black"))
+
+forest
+```
+
+```{r}
+list.files(path, pattern = "summary_")
 ```
 
 ```{r}
