@@ -260,46 +260,18 @@ data: agg_by_lang_3_matrix X-squared = 214.54, df = 10, p-value \< 2.2e-16
 ```
 
 ```{r}
-colnames(chi_results_lang_3_oregon$stdres) <- colnames(agg_by_lang_3)[2:7]  # exit reasons
+# colnames(chi_results_lang_3_oregon$stdres) <- colnames(agg_by_lang_3)[2:7]  # exit reasons
 
 ```
 
 ```{r}
-rownames(chi_results_lang_3_oregon$stdres) <- agg_by_lang_3$`Primary Language`
+# rownames(chi_results_lang_3_oregon$stdres) <- agg_by_lang_3$`Primary Language`
 
 ```
 
 ```{r}
-agg_by_lang_3
+# agg_by_lang_3
 ```
-
-```{r}
-```
-
-
-```{r}
-```
-
-
-```{r}
-```
-
-
-```{r}
-```
-
-
-```{r}
-```
-
-
-```{r}
-```
-
-
-```{r}
-```
-
 
 ```{r}
 small_langs <- c("Chinese", "Russian", "Sign languages", "Vietnamese")
@@ -315,17 +287,27 @@ agg_by_lang_corrected
 ```
 
 ```{r}
+# 11/27/26: New Figure 22 with the combined group
+long_corrected <- agg_by_lang_corrected |>
+  pivot_longer(-`Primary Language`, names_to = "Exit Reason", values_to = "Count") |>
+  group_by(`Primary Language`) |>
+  mutate(Percent = Count / sum(Count) * 100) |>
+  ungroup()
 
-```
+fig22 <- ggplot(long_corrected,
+                aes(x = `Primary Language`, y = Percent, fill = `Exit Reason`)) +
+  geom_col(alpha = 0.6) +
+  geom_text(aes(label = ifelse(Percent > 0, sprintf("%.1f%%", Percent), "")),
+            position = position_stack(vjust = 0.5),
+            size = 3) +
+  scale_fill_viridis_d() +
+  labs(x = "Primary Language(s)", y = "Percentage", fill = "Exit Reason") +
+  theme_minimal() +
+  theme(axis.text.x = element_text(angle = 90, vjust = 0.5, hjust = 1))
 
-```{r}
+fig22
 
-```
-
-```{r}
-
-```
-
-```{r}
-
+ggsave("Figure22_corrected.png", fig22,
+       device = ragg::agg_png,
+       width = 6.5, height = 5, units = "in", res = 300, bg = "white")
 ```
