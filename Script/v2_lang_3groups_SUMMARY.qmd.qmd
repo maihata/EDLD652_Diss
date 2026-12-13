@@ -430,7 +430,7 @@ forest <- ggplot(forest_df, aes(x = xpos, y = Odds_Ratio, color = Primary.Langua
   scale_fill_manual(values = c(group_cols, ns = "white"), guide = "none") +
   coord_flip() +
   labs(x = NULL, y = "Odds ratio (95% CI, log scale)", color = NULL) +
-  guides(color = guide_legend(nrow = 2,
+  guides(color = guide_legend(nrow = 1,
                               override.aes = list(fill = unname(group_cols),
                                                   shape = 21, size = 4))) +
   theme_light(base_size = 10, base_family = "Times New Roman") +
@@ -441,6 +441,10 @@ forest <- ggplot(forest_df, aes(x = xpos, y = Odds_Ratio, color = Primary.Langua
         axis.title         = element_text(color = "black"))
 
 forest
+```
+
+```{r}
+
 ```
 
 ```{r}
@@ -503,25 +507,156 @@ ggsave("or_bubble_exit_by_language.png", bubble,
 ```
 
 ```{r}
+# NEW: vertical position of each exit category (gaps leave room for headers)
+cat_pos <- c("Not Eligible"               = 6.9,
+             "Part B Eligible"            = 5.9,
+             "Dismissed for Lost Contact" = 4.4,
+             "Moved Out"                  = 3.4,
+             "Withdrawn"                  = 2.4,
+             "Not Determined"             = 1)
 
+forest_df <- all_lang %>%
+  dplyr::mutate(
+    lo = Lower_CI,
+    hi = Upper_CI,
+    Primary.Language = factor(Primary.Language,
+                              levels = c("English", "Spanish", "Other Languages")),
+    Category = as.character(forcats::fct_recode(Category,
+                                                "Dismissed for Lost Contact" = "Dismissed")),
+    fill_col = ifelse(ns, "ns", as.character(Primary.Language)),
+    lang     = as.character(Primary.Language),
+    # NEW: positions come from cat_pos
+    xpos     = unname(cat_pos[Category]) +
+      unname(c("English" = 0.15, "Spanish" = 0, "Other Languages" = -0.15)[lang]),
+    letter   = c("English" = "E", "Spanish" = "S", "Other Languages" = "O")[lang]
+  )
+
+group_cols <- c("English"         = "#0072B2",   # blue
+                "Spanish"         = "#D55E00",   # vermillion
+                "Other Languages" = "#009E73")   # bluish green
+group_labels <- c("English" = "E = English-only",
+                  "Spanish" = "S = Spanish-only",
+                  "Other Languages" = "O = Other Single and Multiple Languages")
+
+# NEW: shaded rows and section headers
+bands <- data.frame(pos = unname(cat_pos[c("Not Eligible",
+                                           "Dismissed for Lost Contact",
+                                           "Withdrawn")]))
+headers <- data.frame(pos   = c(7.6, 5.1),
+                      label = c("Eligibility-related exits",
+                                "Exits not related to eligibility"))
+
+forest <- ggplot(forest_df, aes(x = xpos, y = Odds_Ratio, color = Primary.Language)) +
+  geom_rect(data = bands,
+            aes(xmin = pos - 0.5, xmax = pos + 0.5, ymin = 0.38, ymax = 2),
+            inherit.aes = FALSE, fill = "gray92") +
+  # NEW: section headers
+  geom_text(data = headers, aes(x = pos, y = 0.39, label = label),
+            inherit.aes = FALSE, hjust = 0, size = 3.3, fontface = "bold.italic",
+            family = "Times New Roman") +
+  # NEW: thin line setting Not Determined apart
+  geom_vline(xintercept = 1.7, color = "gray60", linewidth = 0.3) +
+  geom_hline(yintercept = 1, linetype = "dashed", color = "gray50") +
+  geom_linerange(aes(ymin = lo, ymax = hi), linewidth = 0.8) +
+  geom_point(aes(fill = fill_col), shape = 21, size = 5, stroke = 1) +
+  # white letters on filled (significant) circles
+  geom_text(data = dplyr::filter(forest_df, !ns), aes(label = letter),
+            color = "white", size = 2.8, fontface = "bold",
+            family = "Times New Roman", show.legend = FALSE) +
+  # colored letters on hollow (not significant) circles
+  geom_text(data = dplyr::filter(forest_df, ns), aes(label = letter),
+            size = 2.8, fontface = "bold",
+            family = "Times New Roman", show.legend = FALSE) +
+  # NEW: labels placed at cat_pos
+  scale_x_continuous(breaks = unname(cat_pos), labels = names(cat_pos)) +
+  scale_y_log10(breaks = c(0.4, 0.5, 0.6, 0.8, 1, 1.25, 1.5, 2),
+                limits = c(0.38, 2)) +
+  scale_color_manual(values = group_cols, labels = group_labels) +
+  scale_fill_manual(values = c(group_cols, ns = "white"), guide = "none") +
+  coord_flip() +
+  # NEW: direction labels in the axis title
+  labs(x = NULL,
+       y = "\u2190 Lower odds        Odds ratio (95% CI, log scale)        Higher odds \u2192",
+       color = NULL) +
+  # NEW: one-row legend
+  guides(color = guide_legend(nrow = 1,
+                              override.aes = list(fill = unname(group_cols),
+                                                  shape = 21, size = 4))) +
+  theme_light(base_size = 10, base_family = "Times New Roman") +
+  theme(legend.position    = "bottom",
+        panel.grid.minor   = element_blank(),
+        panel.grid.major.y = element_blank(),
+        axis.text          = element_text(color = "black"),
+        axis.title         = element_text(color = "black"))
+
+forest
 ```
 
 ```{r}
+forest_df <- all_lang %>%
+  dplyr::mutate(
+    lo = Lower_CI,
+    hi = Upper_CI,
+    Primary.Language = factor(Primary.Language,
+                              levels = c("English", "Spanish", "Other Languages")),
+    Category = forcats::fct_recode(Category,
+                                   "Dismissed for Lost Contact" = "Dismissed"),
+    Category = factor(Category, levels = rev(c("Not Eligible",
+                                               "Part B Eligible",
+                                               "Dismissed for Lost Contact",
+                                               "Moved Out",
+                                               "Withdrawn", 
+                                               "Not Determined"))),
+    fill_col = ifelse(ns, "ns", as.character(Primary.Language)),
+    lang     = as.character(Primary.Language),
+    xpos     = as.numeric(Category) +
+      c("English" = 0.15, "Spanish" = 0, "Other Languages" = -0.15)[lang],
+    letter   = c("English" = "E", "Spanish" = "S", "Other Languages" = "O")[lang]
+  )
 
-```
+group_cols <- c("English"         = "#0072B2",   # blue
+                "Spanish"         = "#D55E00",   # vermillion
+                "Other Languages" = "#009E73")   # bluish green
+group_labels <- c("English" = "E = English-only",
+                  "Spanish" = "S = Spanish-only",
+                  "Other Languages" = "O = Other Single and Multiple Languages")
 
-```{r}
+bands <- data.frame(pos = seq(2, length(levels(forest_df$Category)), by = 2))
 
-```
+lollipop <- ggplot(forest_df, aes(x = xpos, y = Odds_Ratio, color = Primary.Language)) +
+  geom_rect(data = bands,
+            aes(xmin = pos - 0.5, xmax = pos + 0.5, ymin = 0.38, ymax = 2),
+            inherit.aes = FALSE, fill = "gray92") +
+  geom_hline(yintercept = 1, linetype = "dashed", color = "gray50") +
+  # NEW: stick from 1.0 out to each odds ratio (replaces the CI lines)
+  geom_segment(aes(xend = xpos, y = 1, yend = Odds_Ratio), linewidth = 1.2) +
+  geom_point(aes(fill = fill_col), shape = 21, size = 5, stroke = 1) +
+  # white letters on filled (significant) circles
+  geom_text(data = dplyr::filter(forest_df, !ns), aes(label = letter),
+            color = "white", size = 2.8, fontface = "bold",
+            family = "Times New Roman", show.legend = FALSE) +
+  # colored letters on hollow (not significant) circles
+  geom_text(data = dplyr::filter(forest_df, ns), aes(label = letter),
+            size = 2.8, fontface = "bold",
+            family = "Times New Roman", show.legend = FALSE) +
+  scale_x_continuous(breaks = seq_along(levels(forest_df$Category)),
+                     labels = levels(forest_df$Category)) +
+  scale_y_log10(breaks = c(0.4, 0.5, 0.6, 0.8, 1, 1.25, 1.5, 2),
+                limits = c(0.38, 2)) +
+  scale_color_manual(values = group_cols, labels = group_labels) +
+  scale_fill_manual(values = c(group_cols, ns = "white"), guide = "none") +
+  coord_flip() +
+  # NEW: axis title without "95% CI"
+  labs(x = NULL, y = "Odds ratio (log scale)", color = NULL) +
+  guides(color = guide_legend(nrow = 1,
+                              override.aes = list(fill = unname(group_cols),
+                                                  shape = 21, size = 4))) +
+  theme_light(base_size = 10, base_family = "Times New Roman") +
+  theme(legend.position    = "bottom",
+        panel.grid.minor   = element_blank(),
+        panel.grid.major.y = element_blank(),
+        axis.text          = element_text(color = "black"),
+        axis.title         = element_text(color = "black"))
 
-```{r}
-
-```
-
-```{r}
-
-```
-
-```{r}
-
+lollipop
 ```
